@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# ./run install | serve | test [args] | artisan <command>   (Docker only; bash 3.2 safe)
+set -eo pipefail
+cd "$(dirname "$0")"
+NAME="$(basename "$(dirname "$PWD")")-$(basename "$PWD")"   # bookmarks-api-python
+VOL="$NAME-$(printf %s "$PWD" | cksum | cut -d' ' -f1)-pgdata"   # one database per folder
+IMAGE=python:3.14-slim; NET="$NAME-net"; DB="$NAME-db"
+TTY=""; [ -t 0 ] && [ -t 1 ] && TTY="-t"
+
+postgres() {   # start the app's Postgres once; databases "app" and "app_test"
+  docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null
+  if [ -z "$(docker ps -q -f name="^$DB$")" ]; then
+    docker rm -f "$DB" >/dev/null 2>&1 || true
+    docker run -d --name "$DB" --network "$NET" -e POSTGRES_PASSWORD=secret -e POSTGRES_DB=app \
+      -v "$VOL:/var/lib/postgresql" postgres:18 >/dev/null
+    until docker exec "$DB" pg_isready -h 127.0.0.1 -U postgres -q 2>/dev/null; do sleep 1; done
+  fi
+  docker exec "$DB" psql -h 127.0.0.1 -U postgres -tc "SELECT 1 FROM pg_database WHERE datname='app_test'" | grep -q 1 \
+    || docker exec "$DB" createdb -h 127.0.0.1 -U postgres app_test
+}
+dock() {
+  docker run --rm -i $TTY -u "$(id -u):$(id -g)" -e HOME=/tmp --network "$NET" \
+    -e PIP_CACHE_DIR=/app/.cache/pip -e PIP_DISABLE_PIP_VERSION_CHECK=1 -e PYTHONDONTWRITEBYTECODE=1 \
+    -e DATABASE_URL="${DATABASE_URL:-postgres://postgres:secret@$DB:5432/app}" \
+    -e APP_ENV="${APP_ENV:-local}" -e APP_DEBUG="${APP_DEBUG:-true}" \
+    -v "$PWD":/app -w /app "$@"
+}
+deps() { [ -x .venv/bin/python ] || "$0" install >&2; }
+cmd="${1:-help}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  install) [ -f .env ] || cp .env.example .env; postgres
+           dock $IMAGE sh -c 'python -m venv .venv && .venv/bin/pip install -q -r requirements.txt' ;;
+  serve)   deps; postgres; dock -p "${PORT:-8000}:8000" -e SERVER_HOST=0.0.0.0 --name "$NAME-serve" $IMAGE .venv/bin/python -m app ;;
+  test)    deps; postgres
+           DATABASE_URL="postgres://postgres:secret@$DB:5432/app_test" APP_ENV=testing APP_DEBUG=false \
+             dock $IMAGE .venv/bin/python -m unittest "${@:-discover}" ;;
+  artisan) deps; postgres; dock $IMAGE .venv/bin/python -m app "$@" ;;
+  *)       echo "usage: ./run install|serve|test|artisan <command>" ;;
+esac

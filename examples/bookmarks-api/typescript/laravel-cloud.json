@@ -1,0 +1,14 @@
+{
+  "runtime": "node",
+  "build": "npm ci --audit false",
+  "start": "node src/main.ts",
+  "commands": "node src/main.ts",
+  "deploy": "node src/main.ts migrate --force",
+  "health": "/up",
+  "database": "postgres",
+  "database_env": "DATABASE_URL",
+  "env": {"LARAVEL_CLOUD": "1"},
+  "required_env": [],
+  "workers": [],
+  "schedule": []
+}

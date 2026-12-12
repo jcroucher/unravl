@@ -4,7 +4,7 @@ description: Unravl, an experiment that writes Laravel's decisions as a skill in
 license: MIT
 metadata:
   status: proof of concept, for discussion, not production
-  version: 0.5.3
+  version: 0.6.0
 ---
 
 # Unravl: Laravel's decisions, as a skill
@@ -20,8 +20,9 @@ errors behave) do not depend on PHP. This skill keeps the decisions and leaves o
 agent writes the code in whatever language the app uses: Laravel's layout and names, written
 with that language's own tools, and only for the capabilities the app needs.
 
-Nothing here is PHP-specific unless it says so. `references/languages.md` shows how the Laravel
-shape maps onto several languages; for a language it doesn't list, map the same roles.
+Nothing here is PHP-specific unless it says so. `references/languages/` shows how the Laravel
+shape maps onto several languages. For any other language, `references/porting.md` says how to
+work the mapping out, the way Laravel's own Go and Rust frameworks did.
 
 ## Tiers
 
@@ -44,14 +45,17 @@ and PDO. The decision stays the same; where the tier line falls moves.
 ## Step 0: Version
 
 Record the skill version you followed (`metadata.version` above) at the top of `DECISIONS.md`
-(written in Step 2): `Skill: skill-for-unravl 0.5.3`. To bring an existing app up to date, read
+(written in Step 2): `Skill: skill-for-unravl 0.6.0`. To bring an existing app up to date, read
 `CHANGELOG.md` from the app's recorded version to this one and apply each entry's "Upgrade" steps,
 then update the line.
 
 ## Step 1: Language
 
 Use the language the user names or the repo already uses. If neither, ask. Then read
-`references/languages.md` for its idiom map and runtime image.
+`references/languages.md` (what every language shares) and `references/porting.md` (how Laravel
+re-decides things for a language). If `references/languages/` has a file for the language, read
+it too. If not, write a "Language map" in `DECISIONS.md` as `porting.md` describes, before any
+code.
 
 ## Step 2: Intake (before any code)
 
@@ -85,7 +89,7 @@ Write `DECISIONS.md` at the app root before writing code:
 
 ```markdown
 # Decisions
-Skill: skill-for-unravl 0.5.3
+Skill: skill-for-unravl 0.6.0
 Brief: <one sentence on what the app is>
 Language: Go 1.27, runtime image golang:1
 Target: Laravel Cloud (not yet deployed)
@@ -110,7 +114,8 @@ nothing more: no unused helpers, no extension points without a second user.
 ## The Laravel shape (every language)
 
 A Laravel developer should open the app, in any language, and know where everything is. These
-are roles; `references/languages.md` gives each role's file or module name per language.
+are roles; each file in `references/languages/` gives their file or module names for that
+language, and `porting.md` says how to choose them for any other.
 
 | Role | Laravel | What it holds |
 |---|---|---|
@@ -225,7 +230,7 @@ volume, one database for the app and one for tests) and passes `DATABASE_URL`. `
 `SERVER_HOST=0.0.0.0` inside the container and publishes host `${PORT:-8000}`. Build artefacts and
 dependency caches stay inside the app folder in gitignored directories (`.cache/`, `target/`,
 `vendor/`, `bin/`), so repeated runs are fast and nothing is owned by root.
-`references/languages.md` has the image per language and a skeleton `run` script.
+`references/languages.md` has a skeleton `run` script; each language file has its image.
 
 `./run serve` is a development server. Production is described by "Production shape" above;
 Laravel Cloud specifics live in the `cloud-deploy-for-laravel-cloud` skill.

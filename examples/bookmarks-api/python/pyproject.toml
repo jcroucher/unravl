@@ -1,0 +1,10 @@
+[project]
+name = "bookmarks-api"
+version = "1.0.0"
+description = "A JSON API for saving bookmarks (skill-for-unravl, Python)"
+requires-python = ">=3.14"
+dependencies = [
+    "gunicorn==27.0.1",
+    "psycopg[binary]==3.3.10",
+    "psycopg-pool==3.3.4",
+]

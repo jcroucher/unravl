@@ -1,5 +1,19 @@
 # Changelog: cloud-deploy-for-laravel-cloud
 
+## 0.4.0
+
+- Laravel Cloud's other runtimes: `node`, `bun`, `deno` and `python` in `laravel-cloud.json`,
+  the contract table and the preflight. The preflight checks the lock file that picks the
+  JavaScript runtime (and warns about a second one), `engines.node`, the Python version
+  (`.python-version`, then `requires-python`), and installs as Cloud does (`npm ci`, `uv export`
+  then pip, or pip).
+- The `LARAVEL_CLOUD` instance now gets `DATABASE_URL` with the `postgresql://` scheme, as Cloud's
+  docs write it; the `PORT`-only instance keeps `postgres://`, so apps must accept both.
+- A runtime Cloud doesn't run (Java, Kotlin, C#, Elixir, ...) is refused with that message.
+
+Upgrade: make sure the app reads both `postgres://` and `postgresql://` URLs; re-run the
+preflight.
+
 ## 0.3.0
 
 - Requires skill-for-unravl 0.5.0.

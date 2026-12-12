@@ -1,0 +1,21 @@
+{
+  "name": "bookmarks-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.12"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "artisan": "node src/main.ts",
+    "test": "tsc --noEmit && node --test --test-concurrency=1 \"tests/**/*.test.ts\""
+  },
+  "dependencies": {
+    "postgres": "4.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
+  }
+}

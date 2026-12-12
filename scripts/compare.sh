@@ -26,9 +26,10 @@ lines() { # dir, find-args... -> total lines
 }
 
 own_lines() { # app dir: the app's own source, tests excluded
-  ( cd "$1" && find . \( -path ./vendor -o -path ./target -o -path ./bin -o -path ./tests -o -path ./test -o -path ./storage -o -path ./.cache -o -path './.*' \) -prune -o \
-      -type f \( -name '*.php' -o -name artisan -o -name '*.go' -o -name '*.rs' -o -name '*.rb' -o -name config.ru -o -name '*.sql' -o -name '*.html' -o -name '*.erb' \) \
-      ! -name '*_test.go' -print0 | xargs -0 cat | wc -l | tr -d ' ' )
+  ( cd "$1" && find . \( -path ./vendor -o -path ./target -o -path ./bin -o -path ./tests -o -path ./test -o -path ./storage -o -path ./.cache -o -path ./node_modules -o -path ./build -o -path './.*' \) -prune -o \
+      -type f \( -name '*.php' -o -name artisan -o -name '*.go' -o -name '*.rs' -o -name '*.rb' -o -name config.ru -o -name '*.sql' -o -name '*.html' -o -name '*.erb' \
+      -o -name '*.ts' -o -name '*.js' -o -name '*.mjs' -o -name '*.py' -o -name '*.dart' \) \
+      ! -name '*_test.go' ! -name '*.test.ts' ! -name '*_test.dart' ! -name 'test_*.py' -print0 | xargs -0 cat | wc -l | tr -d ' ' )
 }
 
 measure_php() { # dir -> "packages vendor_lines"
@@ -84,11 +85,49 @@ measure_ruby() { # production gems (without development/test); lines = every ins
   echo "$(grep -c -v '^bundler$' "$1/.compare-gems") $(lines "$1/.compare-bundle" -path '*/gems/*' -type f -name '*.rb')"
 }
 
+measure_node() { # production packages (npm ci --omit=dev); lines = their JavaScript and TypeScript files
+  docker run --rm "${U[@]}" -e npm_config_cache=/app/.cache/npm -v "$1":/app -w /app node:26 \
+    sh -c 'npm ci --omit=dev --ignore-scripts --audit false --fund false -q' >"$1/.compare-log" 2>&1 || fail "$1"
+  local n; n=$(python3 -c "import json,sys; d=json.load(open(sys.argv[1]))['packages']; print(sum(1 for k,v in d.items() if k and not v.get('dev') and not v.get('link')))" "$1/package-lock.json")
+  echo "$n $(lines "$1/node_modules" -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' -o -name '*.ts' \) -not -name '*.d.ts')"
+}
+
+measure_python() { # runtime distributions from requirements.txt (or pyproject); lines = their installed .py files
+  docker run --rm "${U[@]}" -e PIP_CACHE_DIR=/app/.cache/pip -v "$1":/app -w /app python:3.14-slim \
+    sh -c 'if [ -f requirements.txt ]; then pip install -q --target /app/.compare-py -r requirements.txt; else pip install -q --target /app/.compare-py .; fi' \
+    >"$1/.compare-log" 2>&1 || fail "$1"
+  local n; n=$(find "$1/.compare-py" -maxdepth 1 -name '*.dist-info' | grep -v -i -E '/app-[0-9]' | wc -l | tr -d ' ')
+  echo "$n $(lines "$1/.compare-py" -type f -name '*.py' -not -path '*.dist-info/*')"
+}
+
+measure_dart() { # runtime packages (the root's direct dependencies and what they need); lines = the .dart files in their lib/ folders
+  docker run --rm "${U[@]}" -e PUB_CACHE=/app/.cache/pub -v "$1":/app -w /app dart:stable \
+    sh -c 'dart pub get >/dev/null && dart pub deps --json > /app/.compare-deps' >"$1/.compare-log" 2>&1 || fail "$1"
+  python3 - "$1" <<'PY'
+import json, os, sys, glob
+app = sys.argv[1]
+d = json.load(open(os.path.join(app, '.compare-deps')))
+by = {p['name']: p for p in d['packages']}
+root = next(p for p in d['packages'] if p['kind'] == 'root')
+keep, todo = set(), list(root['directDependencies'])  # runtime dependencies and what they need
+while todo:
+    n = todo.pop()
+    if n in keep or n not in by: continue
+    keep.add(n); todo += by[n].get('dependencies', [])
+pkgs = [by[n] for n in keep if by[n].get('source') == 'hosted']
+total = 0
+for p in pkgs:
+    for f in glob.glob(os.path.join(app, '.cache/pub/hosted/*', f"{p['name']}-{p['version']}", 'lib', '**', '*.dart'), recursive=True):
+        total += open(f, 'rb').read().count(b'\n')
+print(len(pkgs), total)
+PY
+}
+
 row() { # label dir language
   local copy="$WORK/copy-$(echo "$1" | tr -c 'a-zA-Z0-9\n' '-')-$3"
   mkdir -p "$copy"
   # Copy what a fresh clone has. Filter top-level names: macOS tar's --exclude matches at any depth.
-  ( cd "$2" && ls -A | grep -v -x -E 'vendor|target|bin|storage|node_modules|\.cache|\.env|\.git' \
+  ( cd "$2" && ls -A | grep -v -x -E 'vendor|target|bin|storage|node_modules|\.cache|\.env|\.git|\.venv|\.dart_tool|build' \
       | while IFS= read -r f; do [ "$f" = app ] && [ -f app ] && continue; printf '%s\0' "$f"; done \
       | xargs -0 tar -cf - ) | (cd "$copy" && tar -xf -)
   local m; m=$(measure_"$3" "$copy")
@@ -125,6 +164,9 @@ for dir in "$ROOT"/examples/*/*/; do
   elif [ -f "$dir/go.mod" ];        then lang=go
   elif [ -f "$dir/Cargo.toml" ];    then lang=rust
   elif [ -f "$dir/Gemfile" ];       then lang=ruby
+  elif [ -f "$dir/package.json" ];  then lang=node
+  elif [ -f "$dir/pyproject.toml" ] || [ -f "$dir/requirements.txt" ]; then lang=python
+  elif [ -f "$dir/pubspec.yaml" ];  then lang=dart
   else continue; fi
   echo "Measuring $(basename "$(dirname "$dir")")/$(basename "$dir")..." >&2
   row "$(basename "$(dirname "$dir")")" "$dir" "$lang"
@@ -135,6 +177,9 @@ for dir in "$ROOT"/examples/*/no-skill/*/; do   # the control builds, made witho
   elif [ -f "$dir/go.mod" ];        then lang=go
   elif [ -f "$dir/Cargo.toml" ];    then lang=rust
   elif [ -f "$dir/Gemfile" ];       then lang=ruby
+  elif [ -f "$dir/package.json" ];  then lang=node
+  elif [ -f "$dir/pyproject.toml" ] || [ -f "$dir/requirements.txt" ]; then lang=python
+  elif [ -f "$dir/pubspec.yaml" ];  then lang=dart
   else continue; fi
   echo "Measuring $(basename "$(dirname "$(dirname "$dir")")")/no-skill/$(basename "$dir")..." >&2
   row "$(basename "$(dirname "$(dirname "$dir")")") (no skill)" "$dir" "$lang"

@@ -89,16 +89,53 @@ case "$RUNTIME" in
     else START=${START:-'bundle exec puma -b "tcp://[::]:$PORT" config.ru'}; fi   # Cloud's Rack launcher
     ENVS=(-e BUNDLE_PATH=/app/vendor/bundle -e BUNDLE_DEPLOYMENT=1 -e BUNDLE_FROZEN=1 -e BUNDLE_WITHOUT=development:test)
     ;;
-  *) die "unknown runtime '$RUNTIME' (go, rust, php, ruby)";;
+  node|bun|deno)
+    [ -f "$APP/package.json" ] || [ -f "$APP/deno.json" ] || die "no package.json or deno.json"
+    case "$RUNTIME" in
+      node) lock=package-lock.json; IMAGE=node:26; BUILD=${BUILD:-npm ci --audit false}
+            ENVS=(-e npm_config_cache=/app/.cache/npm -e NODE_ENV=production)
+            e=$(jq -r '.engines.node // empty' "$APP/package.json")
+            [ -n "$e" ] && ok "package.json engines.node '$e' (choose 22, 24 or 26 in Cloud's settings to match)" || note "no engines.node in package.json: Cloud's default Node is 26";;
+      bun)  lock=bun.lock; IMAGE=oven/bun:1; BUILD=${BUILD:-bun install --frozen-lockfile}
+            ENVS=(-e BUN_INSTALL_CACHE_DIR=/app/.cache/bun -e NODE_ENV=production);;
+      deno) lock=deno.lock; IMAGE=denoland/deno:latest; BUILD=${BUILD:-deno install --frozen}
+            ENVS=(-e DENO_DIR=/app/.cache/deno -e NODE_ENV=production);;
+    esac
+    { [ -f "$APP/$lock" ] || { [ "$RUNTIME" = bun ] && [ -f "$APP/bun.lockb" ]; } || { [ "$RUNTIME" = deno ] && [ -f "$APP/deno.json" ]; }; } \
+      && ok "$lock present (Cloud picks the $RUNTIME runtime from it)" || bad "no $lock: Cloud picks the JavaScript runtime from the lock file"
+    for other in package-lock.json bun.lock bun.lockb deno.lock; do
+      [ "$other" != "$lock" ] && [ -f "$APP/$other" ] && note "$other is present too: Cloud may pick a different runtime"
+    done
+    if [ -f "$APP/Procfile" ] && grep -q '^web:' "$APP/Procfile"; then START=${START:-$(sed -n 's/^web: *//p' "$APP/Procfile")}
+    else case "$RUNTIME" in node) START=${START:-npm start};; bun) START=${START:-bun run start};; deno) START=${START:-deno task start};; esac; fi
+    ;;
+  python)
+    [ -f "$APP/pyproject.toml" ] || [ -f "$APP/requirements.txt" ] || die "no pyproject.toml or requirements.txt (Cloud detects Python by them)"
+    v=$(tr -d ' \n' < "$APP/.python-version" 2>/dev/null | cut -d. -f1,2)
+    if [ -z "$v" ]; then
+      v=$(sed -n 's/^requires-python *= *"[>=~^ ]*\([0-9]*\.[0-9]*\).*/\1/p' "$APP/pyproject.toml" 2>/dev/null | head -1)
+      [ -n "$v" ] && note "no .python-version: Cloud uses the lowest supported version satisfying requires-python ($v here)"
+    fi
+    case "$v" in 3.11|3.12|3.13|3.14|3.15) ok "Python $v is a Cloud runtime";; "") note "no Python version declared: Cloud uses its default (3.14)"; v=3.14;; *) bad "Python '$v' isn't 3.11-3.15";; esac
+    IMAGE="python:$v-slim"
+    # Cloud installs from the first of these it finds, into a user directory, without dev groups.
+    if   [ -f "$APP/uv.lock" ];          then ok "uv.lock (Cloud exports it with uv, then installs with pip)"
+         BUILD=${BUILD:-'pip install -q --user uv && python -m uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/req.txt && pip install --user -r /tmp/req.txt'}
+    elif [ -f "$APP/requirements.txt" ]; then ok "requirements.txt (Cloud installs it with pip)"; BUILD=${BUILD:-pip install --user -r requirements.txt}
+    else note "no lock file: Cloud installs pyproject.toml with pip, unpinned"; BUILD=${BUILD:-pip install --user .}; fi
+    START=${START:-python main.py}
+    ENVS=(-e PYTHONUSERBASE=/app/.cache/pyuser -e PIP_CACHE_DIR=/app/.cache/pip -e PYTHONDONTWRITEBYTECODE=1 -e PATH=/app/.cache/pyuser/bin:/usr/local/bin:/usr/bin:/bin)
+    ;;
+  *) die "unknown runtime '$RUNTIME': Laravel Cloud runs go, rust, php, ruby, node, bun, deno and python. Other languages (JVM, .NET, Elixir...) aren't Cloud runtimes; deploy them elsewhere";;
 esac
-cat "$APP/composer.json" "$APP/go.mod" "$APP/Cargo.toml" "$APP/Gemfile" 2>/dev/null | grep -q -i -E 'sqlite' && note "a SQLite dependency is in the manifest: Laravel Cloud doesn't support SQLite in production"
+cat "$APP/composer.json" "$APP/go.mod" "$APP/Cargo.toml" "$APP/Gemfile" "$APP/package.json" "$APP/pyproject.toml" "$APP/requirements.txt" 2>/dev/null | grep -q -i -E 'sqlite' && note "a SQLite dependency is in the manifest: Laravel Cloud doesn't support SQLite in production"
 
 echo "== $(basename "$APP"): build (clean copy, no .env, as a non-root user)"
 # Copy only top-level entries that a fresh clone would have (tar's --exclude matches at any depth
 # on macOS, so filter the top level by name instead), then drop runtime leftovers.
 # A top-level "app" is skipped only when it is a file (a Go binary), never PHP's app/ folder, and
 # "bin" only when it holds that build output (bin/app), never a Ruby app's binstubs.
-( cd "$APP" && ls -A | grep -v -x -E 'vendor|target|node_modules|\.cache|\.env|\.git' \
+( cd "$APP" && ls -A | grep -v -x -E 'vendor|target|node_modules|\.cache|\.env|\.git|\.venv|__pycache__' \
     | while IFS= read -r f; do
         [ "$f" = app ] && [ -f app ] && continue
         [ "$f" = bin ] && [ -f bin/app ] && continue
@@ -128,7 +165,8 @@ docker run -d --name "$DB" --network "$NET" -e POSTGRES_USER=cloud -e POSTGRES_P
 ready=""; for _ in $(seq 1 60); do docker exec "$DB" pg_isready -h 127.0.0.1 -U cloud -q 2>/dev/null && { ready=1; break; }; sleep 1; done
 [ -n "$ready" ] || die "Postgres didn't become ready in 60s"
 URL="postgres://cloud:pre%20flight@$DB:5432/main?sslmode=require"
-CLOUD_URL="postgres://cloud:pre+flight@$DB:5432/main?sslmode=require"
+# Cloud's docs give its DATABASE_URL the postgresql:// scheme; instance B gets postgres://.
+CLOUD_URL="postgresql://cloud:pre+flight@$DB:5432/main?sslmode=require"
 # Instance B and the commands get the same env minus LARAVEL_CLOUD, so a set PORT alone must work.
 PROD_ENV=(-e APP_ENV=production -e APP_DEBUG=false -e LOG_CHANNEL=stderr)
 for k in $(jq -r '.env // {} | keys[]' "$CFG"); do PROD_ENV+=(-e "$k=$(jq -r --arg k "$k" '.env[$k]' "$CFG")"); done

@@ -40,7 +40,7 @@ invalidate`. Tests must be able to keep one session across several requests (a c
 the test client, or passing the session in).
 
 Password hashing: the platform's bcrypt/argon2 if it has one (`password_hash` in PHP), otherwise
-one vetted library (see `languages.md`). Never write a hash function.
+one vetted library (see the language's file in `languages/`). Never write a hash function.
 
 ## Escalate when
 - Password reset, email verification, remember-me, 2FA, OAuth: add each bespoke only if the

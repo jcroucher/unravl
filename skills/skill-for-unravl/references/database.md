@@ -60,7 +60,7 @@ Rules:
   values out of `BIGINT` range are a 404, not a 500.
 
 ## Escalate when
-- The driver is the component: one per language (see `languages.md`). Not a reason to take an ORM.
+- The driver is the component: one per language (see the language's file in `languages/`). Not a reason to take an ORM.
 - Many relations, eager loading, pagination across many screens: the language's established
   query builder or ORM (Eloquent, `sqlx`, `sqlc`, ...).
 

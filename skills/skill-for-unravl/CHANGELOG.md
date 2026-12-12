@@ -6,6 +6,25 @@ means 0.2.0. To upgrade an app,
 apply every entry newer than its version, oldest first, run its tests, then update the line.
 Each entry says what changed and what to do to an existing app.
 
+## 0.6.0: the Laravel way in any language
+
+- New `references/porting.md`: how Laravel's own Go and Rust frameworks re-decide Laravel for a
+  new language, written as rules an agent can apply to any language. It covers what never
+  changes, what gets re-decided and how, the order for deciding anything else, packaging, tiers,
+  the "Language map" a build writes in `DECISIONS.md` for a language with no file here, and a list
+  of questions every build must answer with tests. Each question comes from a real finding in
+  the example apps.
+- `references/languages.md` is split: it keeps what every language shares (roles, caches, the
+  `run` skeleton), and each language has its own file in `references/languages/`. PHP, Go, Rust
+  and Ruby move there unchanged, apart from two Go clarifications (call `mux.Handler` only to
+  check for a match; `ServeMux` redirects unclean paths). New files: TypeScript (Node, Bun, Deno),
+  Python, the JVM (Java, Kotlin), .NET (C#) and Elixir.
+- The `run` skeleton names the Postgres volume after the app folder's full path, so two builds of
+  the same app in different folders don't share a database.
+
+Upgrade: no behaviour change. Optionally rename the `run` script's Postgres volume as the skeleton
+does. Update the `Skill:` line.
+
 ## 0.5.3: public forms are throttled and can't overwrite
 
 - New non-negotiable and `cache.md` section "Public forms": a route that needs no login or token

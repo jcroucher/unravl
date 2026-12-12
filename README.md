@@ -1,4 +1,4 @@
-# Unravl: Laravel's decisions as a skill, tried in four languages
+# Unravl: Laravel's decisions as a skill, tried in seven languages
 
 > **For discussion only.** This is a starting point for talking about what comes after
 > frameworks, and after building them for one specific language. None of it has been fully
@@ -29,14 +29,16 @@ differently from Laravel, its references say so.
 ## What was built
 
 - **`examples/bookmarks-api`**: one brief (`PROMPT.md`, a token-authenticated JSON API), built by
-  separate agents in **PHP, Go, Rust and Ruby**, each with only the skills and the brief.
+  separate agents in **PHP, Go, Rust and Ruby**, then **TypeScript, Python and Dart**, each with
+  only the skills and the brief.
 - **`examples/rsvp`**: a second brief (server-rendered pages, login, sessions, CSRF, forms, an
   email per RSVP), built in **Go**.
 - **`examples/bookmarks-api/no-skill`**: the control. The same brief, in the same four languages,
   built by agents that never saw the skill.
 
-The four bookmarks apps were built from scratch on 10 December 2026 with skill 0.5.2, and the
-RSVP app on 12 December with 0.5.3, each by a fresh agent in an empty folder outside this repo,
+The PHP, Go, Rust and Ruby bookmarks apps were built from scratch on 10 December 2026 with skill
+0.5.2, the RSVP app on 12 December with 0.5.3, and the TypeScript, Python and Dart bookmarks apps
+on 12 December with 0.6.0 (see "Any language"), each by a fresh agent in an empty folder outside this repo,
 with no human changes to their code. 0.5.3 only adds rules for routes that need no login or
 token; the bookmarks apps have none (every write needs a token), so it changes nothing for them. Earlier versions,
 built with older skills and then upgraded, were replaced (see "Upgrading bespoke apps").
@@ -60,6 +62,9 @@ preflight, then runs the conformance test against that instance:
 | `bookmarks-api/go` | 39 (`go test`) | 12 / 12 | 34 | 55 | 3 |
 | `bookmarks-api/rust` | 44 (`cargo test`) | 11 / 11 | 34 | 55 | 3 |
 | `bookmarks-api/ruby` | 56 (minitest) | 13 / 13 | 34 | 55 | 3 |
+| `bookmarks-api/typescript` (0.6.0) | 67 (`node:test`) | 12 / 12 | 34 | 55 | 3 |
+| `bookmarks-api/python` (0.6.0) | 72 (`unittest`) | 12 / 12 | 34 | 55 | 3 |
+| `bookmarks-api/dart` (0.6.0, no language file) | 79 (`package:test`) | not a Cloud runtime | 34 | 52 | 3 |
 | `rsvp/go` (0.5.3) | 43 (`go test`) | 12 / 12 | no API; its own tests cover the pages | | |
 
 Those are each build's first conformance run. The builders ran the preflight themselves; it
@@ -177,6 +182,58 @@ This is a partial answer, not the whole one:
   429. A bug in one app only reaches the others once someone turns it into a rule.
 - Nothing here does what `composer audit` or Dependabot does for dependencies.
 
+## Any language
+
+Laravel has already moved its ideas into two other languages itself: Laravel Go and Laravel
+Rust keep Laravel's names, messages and status codes, and re-decide what came from PHP's runtime
+(a body limit instead of `php.ini`, a connection pool instead of one connection per worker,
+single-binary packaging). Skill 0.6.0 writes that pattern down as rules in
+`references/porting.md`:
+- what never changes between languages;
+- what gets re-decided, and how the ports decided it;
+- the order for deciding anything else: the brief, then Laravel PHP, then the ports where PHP's
+  answer comes from its runtime, then the language's idiom (only for how, never for what), then
+  the agent's own labelled choice;
+- packaging, tiers, a "Language map" a build writes for a language the skill doesn't list;
+- questions every build must answer with a test (does the router redirect `//`? does the JSON
+  parser accept a lone surrogate? does the driver read `sslmode` as libpq does?), each taken from
+  a real mistake in these builds.
+
+It also has a file per language in `references/languages/`: the four built before, plus
+TypeScript (Node, Bun, Deno) and Python, which Laravel Cloud runs, and Java/Kotlin, C# and Elixir,
+which it doesn't. The new files come from each language's documentation and registries, and from
+probes run in the official images, on 12 December 2026. The Cloud skill and preflight now cover
+Node, Bun, Deno and Python as well.
+
+To test it, three more agents built the bookmarks API in empty folders, as before: one in
+TypeScript and one in Python from their new files, and one in **Dart**, which the skill never
+mentions, from `porting.md` alone. Their transcripts show none read anything outside its own
+folder. Results, first run, no changes:
+- **TypeScript and Python** passed every check: 34, 55 and 3 of 3, plus the Cloud preflight.
+- **Dart** passed 34 of 34, 52 of 55 and 3 of 3. It wrote the Language map and answered
+  `porting.md`'s questions with tests. Two misses are a limit it found and recorded: Dart's
+  built-in HTTP server parses every request target before the app sees it, turning `%ZZ` into
+  `%25ZZ` and `/a/../b` into `/b`, so a malformed escape can't be told apart from a real `%25`.
+  The third is a bug in its own code: its 413 has the right status but an empty body.
+
+Of the seven bookmarks builds, in seven languages, six pass every check except PHP's one
+`[choice]` limit, and Dart misses three. That is still one run each, by one model, against a test written
+by the skill's author, and the edge checks were written after earlier builds disagreed.
+
+What the three builders reported, beyond the gaps below:
+- **Two mistakes in the new language files**, both corrected after the builds: the TypeScript
+  file gave the driver's 30-second connect timeout as if it were the skill's (the build used the
+  skill's 5), and the Cloud skill's contract table still read `LARAVEL_CLOUD` as `1`/`true` only.
+- **Driver details the files don't mention.** psycopg-pool opens connections as soon as the pool
+  opens unless `min_size=0`; options passed in code override the URL's in psycopg and postgres.js,
+  so "the URL wins" needs merging by hand; the Dart driver resets pooled connections with
+  `DISCARD ALL`, which loses the statement timeout.
+- **Server details.** gunicorn 27 opens a control socket under `$HOME`; Dart's `dart:io` adds its
+  own headers, has no header size limit and no reason phrase for 422.
+- **Unsettled in the skill:** the console's usage line for interpreted languages, where a
+  malformed path's 400 goes in the order, and whether tests may use a real port (`testing.md` says
+  no; the TypeScript file says port 0).
+
 ## What the clean rebuild found
 
 Each rebuild agent was asked to report where the skill was unclear, contradictory or missing
@@ -242,8 +299,8 @@ Each app records its choices in `DECISIONS.md`, one row per capability: yes or n
 | Tokens (random, sha256, constant-time) | built in | built in | components (`getrandom`, `sha2`, `subtle`) | built in (OpenSSL) |
 | Migrations, validation, console, config, `/up` | bespoke | bespoke | bespoke | bespoke |
 
-From `scripts/compare.sh` (runtime dependencies only), 10 December 2026 (the rsvp row on 12
-December, after its rebuild):
+From `scripts/compare.sh` (runtime dependencies only), 10 December 2026 (the rsvp, TypeScript,
+Python and Dart rows on 12 December):
 
 | App | Language | Runtime dependencies | App's own lines | Dependency source lines |
 |---|---|---:|---:|---:|
@@ -254,6 +311,9 @@ December, after its rebuild):
 | bookmarks-api | Go | 6 | 1,797 | 77,424 |
 | bookmarks-api | Ruby | 4 | 1,039 | 27,541 |
 | bookmarks-api | Rust | 98 | 1,691 | 548,055 |
+| bookmarks-api | TypeScript | 1 | 1,144 | 6,844 |
+| bookmarks-api | Python | 5 | 1,184 | 59,413 |
+| bookmarks-api | Dart | 11 | 1,304 | 34,901 |
 | rsvp | Go | 7 | 3,065 | 79,328 |
 | bookmarks-api, no skill (SQLite) | PHP | 0 | 762 | 0 |
 | bookmarks-api, no skill (SQLite) | Go | 8 | 804 | 443,779 |
@@ -284,15 +344,17 @@ How to read it:
 
 - **Not deployed.** Laravel Cloud readiness is checked against a local imitation of Cloud.
 - **One small brief**, plus one HTML app in one language. Each language was built once, by one
-  model (Claude Opus 5.5 in Claude Code), on 10 December 2026 (RSVP on 12 December, the controls
-  on 9 December). The transcripts are kept locally, not published, and there is no git history of the builds. Agent
+  model (Claude Opus 5.5 in Claude Code), on 10 December 2026 (RSVP, TypeScript, Python and Dart on
+  12 December, the controls on 9 December). The transcripts are kept locally, not published, and there is no git history of the builds. Agent
   output varies between runs; how much wasn't measured.
 - **"Only the skill" was an instruction, not a sandbox.** The builders were told to read nothing
   outside their own folder. Their transcripts show none read this repo, another build's code or
   the test, but they shared a scratch folder for temporary files, and one read two token files
   another build had left there. The 0.5.3 RSVP build kept its temporary files in its own
-  folder and read nothing outside it. The skill's per-language sections were written while building
-  the earlier versions of these same apps.
+  folder and read nothing outside it. The PHP, Go, Rust and Ruby files were written while building
+  the earlier versions of these same apps; the TypeScript and Python files were written before
+  their builds, from documentation and probes, and the Java, C# and Elixir files have never been
+  used for a build.
 - **Agents wrote both the code and its own tests.** The conformance test and the preflight were
   written by the skill's author. RSVP, the app with the riskiest code, has no outside test.
 - **Every app writes its own security code.** Each has its own token check; RSVP has its own
@@ -315,7 +377,9 @@ skills/skill-for-unravl/
   SKILL.md             tiers, intake, the Laravel shape as roles, behaviour, production shape, run contract, non-negotiables
   CHANGELOG.md         versions, with "Upgrade" steps for existing apps
   references/
-    languages.md       role map, tier split, images and versions per language
+    porting.md         how to work out the Laravel way in any language
+    languages.md       what every language shares: roles, caches, the run skeleton
+    languages/         one file per language: role map, tiers, image, traps
     http.md            includes "Exact behaviour at the edges"
     laravel-differences.md  the checked places the skill differs from Laravel PHP, Go or Rust, and why
     routing.md ...     one file per capability: Laravel's decision, the behaviour, when to escalate, tests
@@ -334,7 +398,7 @@ Needs Docker, `jq` and `curl`. `scripts/compare.sh` also needs `python3`, `git` 
 access, and takes several minutes. Nothing is installed locally; every toolchain runs in Docker.
 
 ```sh
-cd examples/bookmarks-api/go       # or php, rust, ruby
+cd examples/bookmarks-api/go       # or php, rust, ruby, typescript, python, dart
 ./run install
 ./run test
 ./run artisan migrate

@@ -1,0 +1,13 @@
+{
+  "runtime": "python",
+  "start": "python -m app",
+  "commands": "python -m app",
+  "deploy": "python -m app migrate --force",
+  "health": "/up",
+  "database": "postgres",
+  "database_env": "DATABASE_URL",
+  "env": {"LARAVEL_CLOUD": "1"},
+  "required_env": [],
+  "workers": [],
+  "schedule": []
+}

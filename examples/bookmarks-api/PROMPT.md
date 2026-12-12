@@ -10,6 +10,13 @@ did share a scratch folder for temporary files; the Go agent read two token file
 left there, by mistake. No human changes were made to their code. Transcripts are kept locally,
 not published.
 
+The apps in `typescript/`, `python/` and `dart/` were built the same way on 12 December 2026 with
+skill-for-unravl 0.6.0, the language given as "TypeScript (Node)", "Python" and "Dart". The skill
+has a language file for TypeScript and Python but none for Dart, so the Dart build worked from
+`references/porting.md` alone, and was told its target was any container host, not Laravel Cloud.
+These three kept their temporary files inside their own folders; their transcripts show no reads
+outside them.
+
 Earlier versions of these apps (built with skill 0.2–0.4, then upgraded by following the
 `CHANGELOG.md`) were replaced by these rebuilds.
 

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -eo pipefail
+cd "$(dirname "$0")"
+NAME="$(basename "$(dirname "$PWD")")-$(basename "$PWD")"   # bookmarks-api-typescript
+VOL="$NAME-$(printf %s "$PWD" | cksum | cut -d' ' -f1)-pgdata"   # one database per folder
+IMAGE=node:26; NET="$NAME-net"; DB="$NAME-db"
+TTY=""; [ -t 0 ] && [ -t 1 ] && TTY="-t"
+
+postgres() {   # start the app's Postgres once; databases "app" and "app_test"
+  docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null
+  if [ -z "$(docker ps -q -f name="^$DB$")" ]; then
+    docker rm -f "$DB" >/dev/null 2>&1 || true
+    docker run -d --name "$DB" --network "$NET" -e POSTGRES_PASSWORD=secret -e POSTGRES_DB=app \
+      -v "$VOL:/var/lib/postgresql" postgres:18 >/dev/null
+    until docker exec "$DB" pg_isready -h 127.0.0.1 -U postgres -q 2>/dev/null; do sleep 1; done
+  fi
+  docker exec "$DB" psql -h 127.0.0.1 -U postgres -tc "SELECT 1 FROM pg_database WHERE datname='app_test'" | grep -q 1 \
+    || docker exec "$DB" createdb -h 127.0.0.1 -U postgres app_test
+}
+dock() {
+  docker run --rm -i $TTY -u "$(id -u):$(id -g)" -e HOME=/tmp --network "$NET" \
+    -e npm_config_cache=/app/.cache/npm -e npm_config_update_notifier=false \
+    -e DATABASE_URL="${DATABASE_URL:-postgres://postgres:secret@$DB:5432/app}" \
+    -e APP_ENV="${APP_ENV:-local}" -e APP_DEBUG="${APP_DEBUG:-true}" \
+    -v "$PWD":/app -w /app "$@"
+}
+deps() { [ -d node_modules ] || "$0" install; }
+cmd="${1:-help}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  install) [ -f .env ] || cp .env.example .env; postgres
+           if [ -f package-lock.json ]; then dock $IMAGE npm ci --audit false; else dock $IMAGE npm install --audit false; fi ;;
+  serve)   deps; postgres; dock --name "$NAME-serve" -p "${PORT:-8000}:8000" -e SERVER_HOST=0.0.0.0 -e SERVER_PORT=8000 $IMAGE node src/main.ts serve ;;
+  test)    deps; postgres
+           if [ $# -eq 0 ]; then set -- "tests/**/*.test.ts"; fi
+           DATABASE_URL="postgres://postgres:secret@$DB:5432/app_test" dock $IMAGE \
+             sh -c 'node_modules/.bin/tsc --noEmit && node --test --test-concurrency=1 "$@"' sh "$@" ;;
+  artisan) deps; postgres; dock $IMAGE node src/main.ts "$@" ;;
+  *)       echo "usage: ./run install|serve|test|artisan <command>" ;;
+esac

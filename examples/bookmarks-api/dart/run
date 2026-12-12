@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -eo pipefail
+cd "$(dirname "$0")"
+NAME="$(basename "$(dirname "$PWD")")-$(basename "$PWD")"   # bookmarks-api-dart
+VOL="$NAME-$(printf %s "$PWD" | cksum | cut -d' ' -f1)-pgdata"   # one database per folder
+IMAGE=dart:stable; NET="$NAME-net"; DB="$NAME-db"
+TTY=""; [ -t 0 ] && [ -t 1 ] && TTY="-t"
+
+postgres() {   # start the app's Postgres once; databases "app" and "app_test"
+  docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null
+  if [ -z "$(docker ps -q -f name="^$DB$")" ]; then
+    docker rm -f "$DB" >/dev/null 2>&1 || true
+    docker run -d --name "$DB" --network "$NET" -e POSTGRES_PASSWORD=secret -e POSTGRES_DB=app \
+      -v "$VOL:/var/lib/postgresql" postgres:18 >/dev/null
+    until docker exec "$DB" pg_isready -h 127.0.0.1 -U postgres -q 2>/dev/null; do sleep 1; done
+  fi
+  docker exec "$DB" psql -h 127.0.0.1 -U postgres -tc "SELECT 1 FROM pg_database WHERE datname='app_test'" | grep -q 1 \
+    || docker exec "$DB" createdb -h 127.0.0.1 -U postgres app_test
+}
+dock() {
+  docker run --rm -i $TTY -u "$(id -u):$(id -g)" -e HOME=/tmp --network "$NET" \
+    -e PUB_CACHE=/app/.cache/pub \
+    -e DATABASE_URL="${DATABASE_URL:-postgres://postgres:secret@$DB:5432/app}" \
+    -e APP_ENV="${APP_ENV:-local}" -e APP_DEBUG="${APP_DEBUG:-true}" \
+    -v "$PWD":/app -w /app "$@"
+}
+deps() { [ -f .dart_tool/package_config.json ] || dock $IMAGE dart pub get; }
+embed() { dock $IMAGE dart run tool/embed_migrations.dart; }
+cmd="${1:-help}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  install) [ -f .env ] || cp .env.example .env; postgres; dock $IMAGE dart pub get ;;
+  build)   postgres; deps
+           if [ ! -f build/app ] || [ -n "$(find bin lib database tool pubspec.lock -newer build/app 2>/dev/null | head -1)" ]; then
+             embed; mkdir -p build; dock $IMAGE dart compile exe bin/app.dart -o build/app >/dev/null
+           fi ;;
+  serve)   "$0" build; dock --name "$NAME-serve" -p "${PORT:-8000}:8000" -e SERVER_HOST=0.0.0.0 $IMAGE build/app ;;
+  test)    postgres; deps; embed
+           DATABASE_URL="postgres://postgres:secret@$DB:5432/app_test" dock $IMAGE dart test -j 1 "$@" ;;
+  artisan) "$0" build >/dev/null; dock $IMAGE build/app "$@" ;;
+  *)       echo "usage: ./run install|serve|test|artisan <command>" ;;
+esac
