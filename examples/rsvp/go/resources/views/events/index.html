@@ -1,0 +1,19 @@
+{{define "title"}}My events{{end}}
+{{define "content"}}
+<h1>My events</h1>
+<p><a href="/events/create">Create an event</a></p>
+{{range .P.Events}}
+<section class="event">
+  <h2><a href="/events/{{.ID}}">{{.Title}}</a></h2>
+  <p class="muted">{{.DateString}} · {{.Location}} · {{.Count "yes"}} yes, {{.Count "no"}} no</p>
+  {{if .Rsvps}}
+  <table>
+    <tr><th>Guest</th><th>Email</th><th>Answer</th></tr>
+    {{range .Rsvps}}<tr><td>{{.Name}}</td><td>{{.Email}}</td><td>{{.Response}}</td></tr>{{end}}
+  </table>
+  {{else}}<p class="muted">No answers yet. Guest link: <code>{{$.P.AppURL}}/e/{{.Slug}}</code></p>{{end}}
+</section>
+{{else}}
+<p class="muted">You have no events yet.</p>
+{{end}}
+{{end}}

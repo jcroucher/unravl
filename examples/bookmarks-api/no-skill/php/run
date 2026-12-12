@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Entry point for everything. PHP runs inside the official Docker image, so
+# the host only needs Docker.
+set -euo pipefail
+
+cd "$(dirname "$0")"
+ROOT="$(pwd)"
+PHP_IMAGE="${PHP_IMAGE:-php:8.4-cli}"
+COMPOSER_IMAGE="${COMPOSER_IMAGE:-composer:2}"
+PORT="${PORT:-8000}"
+
+# Run as the host user so files created in the bind mount are owned by us.
+DOCKER_USER=(--user "$(id -u):$(id -g)" -e HOME=/tmp)
+
+php() {
+  local tty=()
+  [ -t 0 ] && [ -t 1 ] && tty=(-it)
+  docker run --rm ${tty[@]+"${tty[@]}"} "${DOCKER_USER[@]}" -v "$ROOT:/app" -w /app "$PHP_IMAGE" php "$@"
+}
+
+cmd="${1:-}"
+[ $# -gt 0 ] && shift
+
+case "$cmd" in
+  install)
+    docker pull -q "$PHP_IMAGE" >/dev/null
+    docker run --rm "${DOCKER_USER[@]}" -e COMPOSER_HOME=/tmp/composer -v "$ROOT:/app" -w /app \
+      "$COMPOSER_IMAGE" install --no-interaction --no-progress --prefer-dist
+    php artisan migrate
+    ;;
+  serve)
+    # exec so signals sent to ./run reach docker (which proxies them to PHP).
+    exec docker run --rm --init "${DOCKER_USER[@]}" -e PHP_CLI_SERVER_WORKERS=4 \
+      -p "$PORT:$PORT" -v "$ROOT:/app" -w /app "$PHP_IMAGE" \
+      php -S "0.0.0.0:$PORT" -t public public/index.php
+    ;;
+  artisan)
+    php artisan "$@"
+    ;;
+  test)
+    [ -x vendor/bin/phpunit ] || "$0" install
+    php vendor/bin/phpunit "$@"
+    ;;
+  *)
+    echo "Usage: ./run {install|serve|artisan <command>|test}" >&2
+    exit 1
+    ;;
+esac

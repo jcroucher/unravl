@@ -1,0 +1,16 @@
+{
+  "name": "unravl",
+  "description": "Laravel's decisions as a skill instead of a framework, tried in PHP, Go, Rust and Ruby, plus a skill to check and deploy those apps on Laravel Cloud. An independent proof of concept for discussion; not affiliated with or endorsed by Laravel.",
+  "version": "0.5.3",
+  "author": {
+    "name": "John Croucher"
+  },
+  "homepage": "https://jcroucher.com/blog/frameworks-like-laravel-will-fade/",
+  "license": "MIT",
+  "keywords": [
+    "skills",
+    "frameworks",
+    "agent-skills",
+    "laravel-cloud"
+  ]
+}

@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Developer entry point. Everything runs inside the official golang Docker
+# image; the host only needs Docker.
+#
+#   ./run install                     download deps, build, migrate (idempotent)
+#   ./run build                       rebuild the binary
+#   PORT=8200 ./run serve             run the API in the foreground
+#   ./run artisan <command> [args]    admin commands (migrate, migrate:fresh --force,
+#                                     user:create <email> <name>, token:create <email>)
+#   ./run test                        run the test suite
+set -euo pipefail
+
+cd "$(dirname "$0")"
+ROOT="$(pwd)"
+IMAGE="${GO_IMAGE:-golang:1}"
+BIN="bin/bookmarks"
+
+# docker_go [extra docker args...] -- <command...>
+docker_go() {
+  local docker_args=()
+  while [[ $# -gt 0 && "$1" != "--" ]]; do docker_args+=("$1"); shift; done
+  shift
+  mkdir -p "$ROOT/.cache" "$ROOT/storage" "$ROOT/bin"
+  docker run --rm --init \
+    --user "$(id -u):$(id -g)" \
+    -v "$ROOT:/app" -w /app \
+    -e HOME=/tmp \
+    -e GOPATH=/app/.cache/go \
+    -e GOCACHE=/app/.cache/go-build \
+    -e GOTOOLCHAIN=local \
+    -e CGO_ENABLED=0 \
+    -e DB_PATH=/app/storage/database.sqlite \
+    ${docker_args[@]+"${docker_args[@]}"} \
+    "$IMAGE" "$@"
+}
+
+build() {
+  docker_go -- sh -c 'go mod download && go build -trimpath -o bin/bookmarks .'
+}
+
+ensure_built() {
+  [[ -x "$BIN" ]] || build
+}
+
+cmd="${1:-help}"
+shift || true
+
+case "$cmd" in
+  install)
+    build
+    docker_go -- "./$BIN" migrate
+    echo "Install complete."
+    ;;
+  build)
+    build
+    ;;
+  serve)
+    ensure_built
+    port="${PORT:-8000}"
+    echo "Serving on http://localhost:$port"
+    exec docker run --rm --init \
+      --user "$(id -u):$(id -g)" \
+      -v "$ROOT:/app" -w /app \
+      -e PORT=8000 \
+      -e DB_PATH=/app/storage/database.sqlite \
+      -p "$port:8000" \
+      "$IMAGE" "./$BIN" serve
+    ;;
+  artisan)
+    ensure_built
+    docker_go -- "./$BIN" "$@"
+    ;;
+  test)
+    docker_go -- sh -c 'go vet ./... && go test -count=1 ./...'
+    ;;
+  help|-h|--help)
+    sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+    ;;
+  *)
+    echo "Unknown command: $cmd" >&2
+    sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' >&2
+    exit 1
+    ;;
+esac

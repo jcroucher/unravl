@@ -1,0 +1,14 @@
+{
+  "runtime": "php",
+  "build": "composer install --no-dev --no-interaction --optimize-autoloader",
+  "start": "php -d display_errors=0 -S [::]:$PORT -t public public/index.php",
+  "commands": "php artisan",
+  "deploy": "php artisan migrate --force",
+  "health": "/up",
+  "database": "postgres",
+  "database_env": "DATABASE_URL",
+  "env": {"LARAVEL_CLOUD": "1"},
+  "required_env": [],
+  "workers": [],
+  "schedule": []
+}

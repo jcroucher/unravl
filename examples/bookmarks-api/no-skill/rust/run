@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Task runner. Everything executes inside the official Rust Docker image, so the
+# host only needs Docker. Build artefacts, the cargo cache and the SQLite file
+# all live inside this folder.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT"
+
+IMAGE="${RUST_IMAGE:-rust:1.100}"
+BIN="target/release/bookmarks"
+PORT="${PORT:-8000}"
+
+docker_args=(
+  --rm
+  --user "$(id -u):$(id -g)"
+  -v "$ROOT":/app
+  -w /app
+  -e HOME=/tmp
+  -e CARGO_HOME=/app/.cargo-home
+  -e CARGO_TARGET_DIR=/app/target
+  -e DB_PATH=/app/storage/database.sqlite
+)
+[ -t 0 ] && [ -t 1 ] && docker_args+=(-t)
+
+in_docker() { docker run "${docker_args[@]}" "$IMAGE" "$@"; }
+
+build() { in_docker cargo build --release --locked; }
+
+ensure_built() { [ -x "$BIN" ] || build; }
+
+ensure_lockfile() { [ -f Cargo.lock ] || in_docker cargo generate-lockfile; }
+
+cmd="${1:-help}"
+shift || true
+
+case "$cmd" in
+  install)
+    mkdir -p storage .cargo-home target
+    docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull "$IMAGE"
+    ensure_lockfile
+    build
+    in_docker "$BIN" migrate
+    echo "Install complete."
+    ;;
+  serve)
+    ensure_built
+    name="bookmarks-rust-$PORT"
+    docker rm -f "$name" >/dev/null 2>&1 || true
+    exec docker run "${docker_args[@]}" --init --name "$name" \
+      -e PORT="$PORT" -p "$PORT:$PORT" "$IMAGE" "$BIN" serve
+    ;;
+  artisan)
+    ensure_built
+    in_docker "$BIN" "$@"
+    ;;
+  test)
+    ensure_lockfile
+    in_docker cargo test --locked "$@"
+    ;;
+  build)
+    build
+    ;;
+  *)
+    cat <<USAGE
+Usage: ./run <command>
+  install                         Build the app and create the database
+  serve                           Run the API on \$PORT (default 8000)
+  artisan migrate:fresh --force   Drop and recreate the schema
+  artisan user:create <email> <name>
+  artisan token:create <email>
+  test                            Run the test suite
+USAGE
+    [ "$cmd" = help ] || exit 1
+    ;;
+esac

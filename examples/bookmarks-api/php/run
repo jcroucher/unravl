@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Drive the app through Docker: ./run install|serve|test|artisan <command>
+set -eo pipefail
+cd "$(dirname "$0")"
+NAME="$(basename "$(dirname "$PWD")")-$(basename "$PWD")"   # bookmarks-api-php
+IMAGE="$NAME"; NET="$NAME-net"; DB="$NAME-db"
+TTY=""; [ -t 0 ] && [ -t 1 ] && TTY="-t"
+
+image() {   # php:8.4-cli has no pdo_pgsql: build a small local image once
+  docker image inspect "$IMAGE" >/dev/null 2>&1 || printf '%s\n' 'FROM php:8.4-cli' \
+    'RUN apt-get update && apt-get install -y --no-install-recommends libpq-dev && docker-php-ext-install pdo_pgsql && rm -rf /var/lib/apt/lists/*' \
+    | docker build -q -t "$IMAGE" - >/dev/null
+}
+postgres() {   # start the app's Postgres once; databases "app" and "app_test"
+  docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null
+  if [ -z "$(docker ps -q -f name="^$DB$")" ]; then
+    docker rm -f "$DB" >/dev/null 2>&1 || true
+    docker run -d --name "$DB" --network "$NET" -e POSTGRES_PASSWORD=secret -e POSTGRES_DB=app \
+      -v "$NAME-pgdata:/var/lib/postgresql" postgres:18 >/dev/null
+    until docker exec "$DB" pg_isready -h 127.0.0.1 -U postgres -q 2>/dev/null; do sleep 1; done
+  fi
+  docker exec "$DB" psql -h 127.0.0.1 -U postgres -tc "SELECT 1 FROM pg_database WHERE datname='app_test'" | grep -q 1 \
+    || docker exec "$DB" createdb -h 127.0.0.1 -U postgres app_test
+}
+composer() {
+  docker run --rm -i $TTY -u "$(id -u):$(id -g)" -e HOME=/tmp -e COMPOSER_CACHE_DIR=/app/.cache/composer \
+    -v "$PWD":/app -w /app composer:2 composer --ignore-platform-req=ext-pdo_pgsql "$@"
+}
+deps() { [ -f vendor/autoload.php ] || composer install --no-interaction; }
+dock() {
+  docker run --rm -i $TTY -u "$(id -u):$(id -g)" -e HOME=/tmp --network "$NET" \
+    -e DATABASE_URL="${DATABASE_URL:-postgres://postgres:secret@$DB:5432/app}" \
+    -e APP_ENV="${APP_ENV:-local}" -e APP_DEBUG="${APP_DEBUG:-true}" \
+    -v "$PWD":/app -w /app "$@"
+}
+cmd="${1:-help}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  install)  [ -f .env ] || cp .env.example .env; image; postgres; composer install --no-interaction ;;
+  composer) composer "$@" ;;
+  serve)    image; postgres; deps
+            dock --init --name "$NAME-serve" -p "${PORT:-8000}:8000" -e SERVER_HOST=0.0.0.0 -e SERVER_PORT=8000 \
+              -e PHP_CLI_SERVER_WORKERS=4 "$IMAGE" php artisan serve ;;
+  test)     image; postgres; deps
+            DATABASE_URL="postgres://postgres:secret@$DB:5432/app_test" dock "$IMAGE" vendor/bin/phpunit "$@" ;;
+  artisan)  image; postgres; deps; dock "$IMAGE" php artisan "$@" ;;
+  *)        echo "usage: ./run install|serve|test|artisan <command>|composer <args>" ;;
+esac

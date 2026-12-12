@@ -1,0 +1,6 @@
+{{define "title"}}Welcome{{end}}
+{{define "content"}}
+<h1>Event RSVPs, kept simple</h1>
+<p>Create an event, share its link, and see who is coming. Guests answer yes or no without an account, and you get an email for every answer.</p>
+{{if .S.User}}<p><a href="/events">Go to your events</a></p>{{else}}<p><a href="/register">Register</a> or <a href="/login">log in</a> to get started.</p>{{end}}
+{{end}}

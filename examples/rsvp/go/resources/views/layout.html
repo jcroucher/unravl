@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{template "title" .}} · RSVP</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 44rem; margin: 0 auto; padding: 1rem; color: #222; line-height: 1.5; }
+  header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #ddd; margin-bottom: 1.5rem; padding-bottom: .5rem; }
+  header a, header button { margin-left: .75rem; }
+  a { color: #1a56b0; }
+  label { display: block; margin-top: .9rem; font-weight: 600; }
+  input[type=text], input[type=email], input[type=password], input[type=date], textarea { width: 100%; padding: .4rem; box-sizing: border-box; font: inherit; }
+  button { margin-top: 1rem; padding: .4rem 1rem; font: inherit; cursor: pointer; }
+  header form { display: inline; } header button { margin-top: 0; padding: .1rem .5rem; }
+  .error { color: #b00020; margin: .2rem 0 0; }
+  .status { background: #e7f5e9; border: 1px solid #9ccfa3; padding: .5rem .75rem; }
+  .muted { color: #666; }
+  table { border-collapse: collapse; width: 100%; margin-top: .5rem; }
+  th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid #eee; }
+  .event { border: 1px solid #ddd; padding: .75rem 1rem; margin-bottom: 1rem; }
+  .event h2 { margin: 0 0 .25rem; font-size: 1.2rem; }
+  code { word-break: break-all; }
+</style>
+</head>
+<body>
+<header>
+  <strong><a href="/">RSVP</a></strong>
+  <nav>
+    {{if .S.User}}
+      <span class="muted">{{.S.User.Name}}</span>
+      <a href="/events">My events</a>
+      <form method="POST" action="/logout"><input type="hidden" name="_token" value="{{.S.CSRF}}"><button type="submit">Log out</button></form>
+    {{else}}
+      <a href="/login">Log in</a> <a href="/register">Register</a>
+    {{end}}
+  </nav>
+</header>
+<main>
+{{if .S.Status}}<p class="status">{{.S.Status}}</p>{{end}}
+{{template "content" .}}
+</main>
+</body>
+</html>

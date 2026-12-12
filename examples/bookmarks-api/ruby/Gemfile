@@ -1,0 +1,13 @@
+# frozen_string_literal: true
+
+# Every gem here has a row in DECISIONS.md.
+source "https://rubygems.org"
+
+gem "pg", "~> 1.7"
+gem "puma", "~> 8.2"
+gem "rack", "~> 3.2"
+
+group :test do
+  gem "minitest", "~> 6.1"
+  gem "rack-test", "~> 2.3"
+end

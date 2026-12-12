@@ -1,0 +1,17 @@
+# Dependencies, build output and caches (each app's own .gitignore lists these too)
+vendor/
+target/
+node_modules/
+.cache/
+/examples/*/*/bin/
+/examples/*/go/app
+# Local config and data
+.env
+*.sqlite
+*.sqlite-*
+storage/mail/*.eml
+# Tooling
+.phpunit.result.cache
+.phpunit.cache/
+.DS_Store
+.bundle/

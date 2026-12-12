@@ -1,0 +1,25 @@
+{{define "title"}}{{.P.Event.Title}}{{end}}
+{{define "content"}}
+{{with .P.Event}}
+<h1>{{.Title}}</h1>
+<p class="muted">{{.DateString}} · {{.Location}}</p>
+{{if .Description}}<p style="white-space: pre-line">{{.Description}}</p>{{end}}
+{{end}}
+<h2>Will you come?</h2>
+<form method="POST" action="/e/{{.P.Event.Slug}}/rsvps">
+  <input type="hidden" name="_token" value="{{.S.CSRF}}">
+  <label for="name">Your name</label>
+  <input type="text" id="name" name="name" value="{{.S.OldValue "name"}}" required maxlength="255" autocomplete="name">
+  {{with .S.Error "name"}}<p class="error">{{.}}</p>{{end}}
+  <label for="email">Your email</label>
+  <input type="email" id="email" name="email" value="{{.S.OldValue "email"}}" required maxlength="255" autocomplete="email">
+  {{with .S.Error "email"}}<p class="error">{{.}}</p>{{end}}
+  <fieldset style="margin-top: .9rem">
+    <legend>Your answer</legend>
+    <label style="font-weight: normal"><input type="radio" name="response" value="yes" {{if eq (.S.OldValue "response") "yes"}}checked{{end}} required> Yes, I'll be there</label>
+    <label style="font-weight: normal"><input type="radio" name="response" value="no" {{if eq (.S.OldValue "response") "no"}}checked{{end}}> No, I can't make it</label>
+  </fieldset>
+  {{with .S.Error "response"}}<p class="error">{{.}}</p>{{end}}
+  <button type="submit">Send my answer</button>
+</form>
+{{end}}

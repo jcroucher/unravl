@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# The run contract: ./run install | serve | test [args] | artisan <cmd>. Docker only.
+set -eo pipefail
+cd "$(dirname "$0")"
+NAME="$(basename "$(dirname "$PWD")")-$(basename "$PWD")"   # rsvp-go
+IMAGE=golang:1; NET="$NAME-net"; DB="$NAME-db"
+TTY=""; [ -t 0 ] && [ -t 1 ] && TTY="-t"
+
+postgres() {   # start the app's Postgres once; databases "app" and "app_test"
+  docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null
+  if [ -z "$(docker ps -q -f name="^$DB$")" ]; then
+    docker rm -f "$DB" >/dev/null 2>&1 || true
+    docker run -d --name "$DB" --network "$NET" -e POSTGRES_PASSWORD=secret -e POSTGRES_DB=app \
+      -v "$NAME-pgdata:/var/lib/postgresql" postgres:18 >/dev/null
+    until docker exec "$DB" pg_isready -h 127.0.0.1 -U postgres -q 2>/dev/null; do sleep 1; done
+  fi
+  docker exec "$DB" psql -h 127.0.0.1 -U postgres -tc "SELECT 1 FROM pg_database WHERE datname='app_test'" | grep -q 1 \
+    || docker exec "$DB" createdb -h 127.0.0.1 -U postgres app_test
+}
+dock() {
+  docker run --rm -i $TTY -u "$(id -u):$(id -g)" -e HOME=/tmp --network "$NET" \
+    -e GOPATH=/app/.cache/go -e GOCACHE=/app/.cache/go-build -e GOFLAGS=-modcacherw \
+    -e DATABASE_URL="${DATABASE_URL:-postgres://postgres:secret@$DB:5432/app}" \
+    -e APP_ENV="${APP_ENV:-local}" -e APP_DEBUG="${APP_DEBUG:-true}" \
+    -v "$PWD":/app -w /app "$@"
+}
+cmd="${1:-help}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  install) [ -f .env ] || cp .env.example .env; postgres; dock $IMAGE go mod download ;;
+  build)   postgres; dock $IMAGE go build -o bin/app . ;;
+  serve)   "$0" build; dock --name "$NAME-serve" -p "${PORT:-8000}:8000" -e SERVER_HOST=0.0.0.0 -e SERVER_PORT=8000 $IMAGE bin/app ;;
+  test)    postgres; DATABASE_URL="postgres://postgres:secret@$DB:5432/app_test" dock $IMAGE go test -p 1 "${@:-./...}" ;;
+  artisan) "$0" build >/dev/null; dock $IMAGE bin/app "$@" ;;
+  *)       echo "usage: ./run install|serve|test|artisan <command>" ;;
+esac

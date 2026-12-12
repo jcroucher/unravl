@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Runs everything inside the official Ruby Docker image; nothing is needed on
+# the host except Docker. Gems are installed into ./vendor/bundle and the
+# SQLite database lives in ./storage, both on the mounted project folder.
+set -euo pipefail
+
+cd "$(dirname "$0")"
+ROOT="$(pwd)"
+IMAGE="${RUBY_IMAGE:-ruby:3.3-bookworm}"
+PORT="${PORT:-8000}"
+
+docker_run() {
+  local tty_flags=()
+  if [ -t 0 ] && [ -t 1 ]; then tty_flags=(-it); fi
+  docker run --rm --init "${tty_flags[@]+"${tty_flags[@]}"}" \
+    --user "$(id -u):$(id -g)" \
+    -v "$ROOT":/app -w /app \
+    -e HOME=/tmp \
+    -e BUNDLE_PATH=/app/vendor/bundle \
+    -e BUNDLE_APP_CONFIG=/app/.bundle \
+    -e DB_PATH="${DB_PATH:-/app/storage/database.sqlite}" \
+    "$@"
+}
+
+cmd="${1:-}"
+[ $# -gt 0 ] && shift
+
+case "$cmd" in
+  install)
+    docker_run "$IMAGE" sh -c 'bundle check >/dev/null 2>&1 || bundle install --jobs 4 --quiet && bundle exec ruby bin/artisan migrate'
+    ;;
+  serve)
+    echo "Serving on http://localhost:$PORT" >&2
+    exec docker run --rm --init \
+      --user "$(id -u):$(id -g)" \
+      -v "$ROOT":/app -w /app \
+      -e HOME=/tmp \
+      -e BUNDLE_PATH=/app/vendor/bundle \
+      -e BUNDLE_APP_CONFIG=/app/.bundle \
+      -e DB_PATH="${DB_PATH:-/app/storage/database.sqlite}" \
+      -e PORT="$PORT" \
+      -p "$PORT:$PORT" \
+      "$IMAGE" bundle exec puma -C config/puma.rb config.ru
+    ;;
+  artisan)
+    docker_run "$IMAGE" bundle exec ruby bin/artisan "$@"
+    ;;
+  test)
+    docker_run "$IMAGE" bundle exec rake test
+    ;;
+  shell)
+    docker_run "$IMAGE" bash
+    ;;
+  *)
+    cat >&2 <<'EOF'
+Usage: ./run <command>
+  install                 Install gems and create the database (safe to re-run)
+  serve                   Start the API (PORT env var, default 8000)
+  artisan <cmd> [args]    Admin commands: migrate, migrate:fresh, user:create, token:create
+  test                    Run the test suite
+  shell                   Open a shell in the Ruby container
+EOF
+    exit 1
+    ;;
+esac

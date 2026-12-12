@@ -1,0 +1,14 @@
+{
+  "runtime": "go",
+  "build": "CGO_ENABLED=0 go build -trimpath -ldflags=\"-s -w\" -o app .",
+  "start": "./app",
+  "commands": "./app",
+  "deploy": "./app migrate --force",
+  "health": "/up",
+  "database": "postgres",
+  "database_env": "DATABASE_URL",
+  "env": {"LARAVEL_CLOUD": "1"},
+  "required_env": [],
+  "workers": [],
+  "schedule": []
+}

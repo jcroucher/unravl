@@ -1,0 +1,104 @@
+== rust: setup
+== rust: health
+  [31mFAIL[0m [skill] GET /up -> 200 without a token (expected 200, got 404)
+== rust: authentication
+  [32mPASS[0m [skill] no token -> 401
+  [32mPASS[0m [skill] 401 message
+  [32mPASS[0m [skill] malformed token -> 401
+  [32mPASS[0m [skill] right id, wrong secret -> 401
+  [32mPASS[0m [skill] unknown id -> 401
+== rust: create
+  [32mPASS[0m [skill] create -> 201
+  [32mPASS[0m [brief] create returns url
+  [32mPASS[0m [brief] create returns tags
+  [32mPASS[0m [skill] create without title/tags -> 201
+  [32mPASS[0m [brief] title null when not given
+  [32mPASS[0m [brief] tags empty when not given
+  [32mPASS[0m [brief] created_at present
+== rust: validation
+  [32mPASS[0m [skill] missing url -> 422
+  [32mPASS[0m [skill] 422 message
+  [32mPASS[0m [skill] required message
+  [32mPASS[0m [skill] bad url and tags -> 422
+  [32mPASS[0m [skill] errors for url and tags
+  [32mPASS[0m [skill] numeric-looking title is a string -> 201
+== rust: list
+  [32mPASS[0m [skill] list -> 200
+  [32mPASS[0m [brief] ann sees her 3
+  [32mPASS[0m [brief] newest first
+  [32mPASS[0m [brief] tag filter
+== rust: isolation
+  [32mPASS[0m [brief] bob creates -> 201
+  [32mPASS[0m [brief] bob sees only his 1
+  [32mPASS[0m [brief] ann's tag filter ignores bob's
+  [32mPASS[0m [brief] bob can't delete ann's -> 404
+== rust: delete and errors
+  [32mPASS[0m [skill] delete -> 204
+  [32mPASS[0m [skill] 204 has no body
+  [32mPASS[0m [skill] delete again -> 404
+  [32mPASS[0m [skill] non-numeric id -> 404
+  [32mPASS[0m [skill] wrong verb -> 405
+  [32mPASS[0m [skill] unknown route -> 404
+  [32mPASS[0m [skill] 404 is JSON
+== rust: edges (skill 0.5.1, http.md "Exact behaviour at the edges")
+  [32mPASS[0m [skill] someone else's bookmark is a 404, not a 403
+  [31mFAIL[0m [skill] created_at in Laravel's format (expected true, got false)
+  [31mFAIL[0m [skill] record keys in resource order (expected id,url,title,tags,created_at, got created_at,id,tags,title,url)
+  [32mPASS[0m [skill] <, &, / and non-ASCII written unescaped
+  [31mFAIL[0m [skill] 405 Allow header (expected get, head, post, got get,head,post)
+  [32mPASS[0m [skill] HEAD on a GET route -> 200
+  [32mPASS[0m [skill] HEAD without a token -> 401
+  [31mFAIL[0m [skill] HEAD /up -> 200 (expected 200, got 404)
+  [31mFAIL[0m [skill] /up ignores a malformed query -> 200 (expected 200, got 404)
+  [31mFAIL[0m [skill] OPTIONS -> 200 without a token (expected 200, got 405)
+  [31mFAIL[0m [skill] OPTIONS Allow header (expected get, head, post, got get,head,post)
+  [31mFAIL[0m [skill] id '+N' -> 404 (expected 404, got 204)
+  [32mPASS[0m [skill] id '-1' -> 404
+  [32mPASS[0m [skill] id beyond 64 bits -> 404
+  [32mPASS[0m [skill] lower-case 'bearer' -> 200
+  [32mPASS[0m [skill] two spaces after Bearer -> 200
+  [32mPASS[0m [skill] secret of the wrong shape -> 401
+  [31mFAIL[0m [skill] form-encoded body is ignored -> 422 (expected 422, got 400)
+  [32mPASS[0m [skill] title {} -> 422
+  [32mPASS[0m [skill] title {} message
+  [31mFAIL[0m [skill] title [] is not present -> 201 (expected 201, got 422)
+  [32mPASS[0m [skill] title [] stored as null
+  [31mFAIL[0m [skill] tags as an object -> 422 (expected The tags field must be an array., got The tags field must be a list of strings.)
+  [31mFAIL[0m [skill] url with a space -> 422 (expected 422, got 201)
+  [32mPASS[0m [skill] url with a non-ASCII domain -> 201
+  [31mFAIL[0m [skill] url with port 99999 -> 201 (expected 201, got 422)
+  [31mFAIL[0m [choice] url messages in rule order (expected The url field must be a valid URL.|The url field must not be greater than 2048 characters., got The url field must not be greater than 2048 characters.)
+  [32mPASS[0m [choice] too many tags and an empty item both reported
+  [31mFAIL[0m [skill] errors in declared order (expected url,title,tags, got tags,title,url)
+  [31mFAIL[0m [skill] repeated query parameter: last wins (expected 1, got )
+  [32mPASS[0m [skill] query values are trimmed
+  [32mPASS[0m [skill] ';' is part of the value
+  [31mFAIL[0m [skill] ?tag[]= -> 422 (expected The tag field must be a string., got null)
+  [31mFAIL[0m [choice] ?tag over 50 characters -> 422 (expected 422, got 200)
+  [31mFAIL[0m [skill] bad percent-encoding -> 400 (expected 400, got 200)
+  [31mFAIL[0m [skill] 400 message (expected Bad Request, got null)
+  [31mFAIL[0m [skill] invalid UTF-8 in the query -> 400 (expected 400, got 200)
+  [31mFAIL[0m [skill] NUL in the query -> 400 (expected 400, got 200)
+  [31mFAIL[0m [skill] NUL in a JSON string -> 400 (expected 400, got 201)
+  [32mPASS[0m [skill] //api/bookmarks -> 404, no redirect
+  [32mPASS[0m [skill] unknown page for a browser -> 404
+  [31mFAIL[0m [skill] ...answered as HTML (got application/json)
+  [31mFAIL[0m [skill] 2.1 MB body without a token -> 413 (size before auth) (expected 413, got 401)
+  [31mFAIL[0m [skill] 413 message (expected The POST data is too large., got Unauthenticated.)
+  [32mPASS[0m [skill] 2.1 MB body with a token -> 413
+  [31mFAIL[0m [skill] 422 message counts the other errors (expected The url field is required. (and 1 more error), got The title field must be a string. (and 1 more error))
+  [32mPASS[0m [skill] invalid JSON -> 400
+  [32mPASS[0m [skill] invalid JSON message
+  [32mPASS[0m [skill] invalid JSON without a token -> 401 (auth before input)
+  [32mPASS[0m [skill] whitespace-only JSON body is empty input -> 422
+  [32mPASS[0m [skill] malformed query without a token -> 401 (auth before input)
+  [31mFAIL[0m [skill] /api/bookmarks// -> 200, no redirect (expected 200, got 404)
+  [31mFAIL[0m [skill] most preferred Accept type wins (HTML) (got application/json)
+  [32mPASS[0m [skill] XHR accepting anything gets JSON
+  [31mFAIL[0m [skill] XHR preferring HTML gets HTML (got application/json)
+  [31mFAIL[0m [skill] X-Content-Type-Options (expected nosniff, got )
+  [31mFAIL[0m [skill] X-Frame-Options (expected sameorigin, got )
+  [31mFAIL[0m [skill] security headers on /up too (expected nosniff, got )
+== rust: 58 passed, 34 failed
+   original test: 33/34 ([brief] 12/12, [skill] 21/22); edges added in 0.5.0 and 0.5.1: 24/55
+   [choice], limits neither the brief nor the skill sets (url 2048, 20 tags, tag 50): 1/3

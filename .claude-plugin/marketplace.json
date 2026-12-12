@@ -1,0 +1,14 @@
+{
+  "name": "unravl",
+  "owner": {
+    "name": "John Croucher"
+  },
+  "description": "Unravl: Laravel's decisions as an Agent Skill, tried in several languages. A proof of concept for discussion; not affiliated with Laravel.",
+  "plugins": [
+    {
+      "name": "unravl",
+      "source": "./",
+      "description": "Laravel's decisions as a skill instead of a framework, tried in PHP, Go, Rust and Ruby (proof of concept, not affiliated with Laravel)."
+    }
+  ]
+}

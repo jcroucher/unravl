@@ -1,0 +1,17 @@
+{{define "title"}}{{.P.Event.Title}}{{end}}
+{{define "content"}}
+{{with .P.Event}}
+<h1>{{.Title}}</h1>
+<p class="muted">{{.DateString}} · {{.Location}}</p>
+{{if .Description}}<p style="white-space: pre-line">{{.Description}}</p>{{end}}
+<p>Guest link: <a href="/e/{{.Slug}}"><code>{{$.P.AppURL}}/e/{{.Slug}}</code></a></p>
+<h2>Answers ({{.Count "yes"}} yes, {{.Count "no"}} no)</h2>
+{{if .Rsvps}}
+<table>
+  <tr><th>Guest</th><th>Email</th><th>Answer</th></tr>
+  {{range .Rsvps}}<tr><td>{{.Name}}</td><td>{{.Email}}</td><td>{{.Response}}</td></tr>{{end}}
+</table>
+{{else}}<p class="muted">No answers yet.</p>{{end}}
+{{end}}
+<p><a href="/events">Back to my events</a></p>
+{{end}}

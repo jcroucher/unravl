@@ -1,0 +1,13 @@
+{
+  "runtime": "ruby",
+  "start": "bundle exec ./artisan serve",
+  "commands": "bundle exec ./artisan",
+  "deploy": "bundle exec ./artisan migrate --force",
+  "health": "/up",
+  "database": "postgres",
+  "database_env": "DATABASE_URL",
+  "env": {"LARAVEL_CLOUD": "1"},
+  "required_env": [],
+  "workers": [],
+  "schedule": []
+}

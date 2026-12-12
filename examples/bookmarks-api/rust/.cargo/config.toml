@@ -1,0 +1,3 @@
+[env]
+# The tests share one database: run them one at a time, even under plain `cargo test`.
+RUST_TEST_THREADS = "1"
