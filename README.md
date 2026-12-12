@@ -2,8 +2,10 @@
 
 > **For discussion only.** This is a starting point for talking about what comes after
 > frameworks, and after building them for one specific language. None of it has been fully
-> checked, and it isn't meant for production. It goes with the post
-> [Frameworks like Laravel will fade](https://jcroucher.com/blog/frameworks-like-laravel-will-fade/).
+> checked, and it isn't meant for production. It goes with two posts:
+> [Frameworks like Laravel will fade](https://jcroucher.com/blog/frameworks-like-laravel-will-fade/),
+> the argument, and [I tried turning Laravel into a skill](https://jcroucher.com/blog/i-tried-turning-laravel-into-a-skill/),
+> the write-up of this repo.
 >
 > Unravl is an independent experiment. It isn't made, endorsed or supported by Laravel.
 
