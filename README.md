@@ -350,7 +350,7 @@ scripts/compare.sh
 Each app's Docker containers and volume are named after its folder (`bookmarks-api-go-db`).
 
 To use the skills in Claude Code, add this repo as a plugin marketplace
-(`/plugin marketplace add <path or repo>`, then `/plugin install unravl@unravl`), or copy
+(`/plugin marketplace add jcroucher/unravl`, then `/plugin install unravl@unravl`), or copy
 `skills/skill-for-unravl` and `skills/cloud-deploy-for-laravel-cloud` into `.claude/skills/`.
 The skill only triggers when asked for by name; it never answers a request for a real Laravel app.
 
