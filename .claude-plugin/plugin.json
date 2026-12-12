@@ -6,6 +6,7 @@
     "name": "John Croucher"
   },
   "homepage": "https://jcroucher.com/blog/frameworks-like-laravel-will-fade/",
+  "repository": "https://github.com/jcroucher/unravl",
   "license": "MIT",
   "keywords": [
     "skills",
